@@ -1,37 +1,64 @@
-# WiFiResell — Windows network engine
+# WiFiResell Windows desktop app
 
-This folder contains the first Windows-side engineering utility.
+This is the first Windows desktop application milestone. It uses Microsoft's
+`NetworkOperatorTetheringManager` API to configure, start and stop Windows
+tethering from inside WiFiResell. It does not automate the Windows Settings
+screen and does not call MyPublicWiFi.
 
-## Network diagnostics (read-only)
+Microsoft documents this API as the way to create a tethering manager from the
+active internet connection profile, configure its access point, start/stop
+tethering, and read client count/state:
+- https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager
+- https://learn.microsoft.com/en-us/uwp/api/windows.networking.networkoperators.networkoperatortetheringmanager.createfromconnectionprofile
 
-Run on the Windows 11 laptop that currently runs MyPublicWiFi:
+## Implemented in source
+
+- Set hotspot SSID and password.
+- Start and stop Windows tethering.
+- Read Windows tethering state and connected-client count.
+- Display Windows errors instead of reporting false success.
+
+Not yet implemented: customer captive portal interception, per-device internet
+authorization/blocking, traffic accounting, package expiry enforcement,
+Daraja STK Push/callback verification, and a signed installer.
+
+## Development run
+
+On Windows 11 with Python 3.11 or 3.12:
 
 ```powershell
-py network_diagnostics.py
+cd WiFiResell\desktop
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+py -m pip install --upgrade pip
+py -m pip install -r requirements.txt
+py app.py
 ```
 
-It creates `network_diagnostics_report.json` in this folder and prints the same report. The report includes:
-- Windows version and whether the terminal is elevated
-- Wi-Fi driver capabilities reported by Windows
-- Current WLAN interface state
-- Network adapters, including virtual adapters
-- Internet Connection Sharing (ICS / SharedAccess) service state
+## Windows package capability
 
-**Safety:** this first utility is read-only. It does not start/stop a hotspot, alter Internet Connection Sharing, change firewall rules, or reveal saved Wi-Fi passwords.
+Microsoft documents that `CreateFromConnectionProfile` requires the
+`wiFiControl` device capability in the app package manifest. This repository
+includes `Package.appxmanifest` declaring that capability. A plain unpackaged
+Python run may be denied by Windows even when the code and dependencies are
+installed. A distributable build must package the desktop executable and its
+dependencies as an MSIX, use a signing certificate, and ensure the manifest
+Publisher matches that certificate. The manifest's logo assets must also be
+provided before packaging.
 
-## Why diagnostics come first
+## First acceptance test
 
-MyPublicWiFi is a compiled Windows executable. Static inspection can reveal executable metadata and imported Windows libraries, but it does not provide its source code or prove its exact hotspot implementation. WiFiResell will implement its own network-sharing engine; it will not require MyPublicWiFi to be installed.
+1. Connect the laptop to the Wi-Fi network that supplies internet.
+2. Close MyPublicWiFi so it is not competing for the hotspot.
+3. Install/run the signed WiFiResell package.
+4. Set a network name and a password of at least eight characters.
+5. Press **Start Hotspot** and wait for Windows to report success.
+6. Connect a phone and verify that it can browse the internet.
+7. Press **Stop Hotspot** and verify that the network stops.
 
-Windows 11 hotspot behavior depends on the Wi-Fi adapter, driver, Windows build, and Internet Connection Sharing/virtual networking state. We must identify the laptop's actual capabilities before choosing the control method. The legacy `netsh wlan hostednetwork` feature is not a reliable assumption for modern Windows 11 adapters.
+## Important product distinction
 
-## Planned engine milestones
-
-1. Collect and review diagnostics from the target laptop.
-2. Implement hotspot start/stop using a supported Windows networking interface for that machine.
-3. Verify internet forwarding from the upstream Wi-Fi adapter to the hotspot clients.
-4. Discover connected clients and their network identities.
-5. Add per-customer authorization and time/data enforcement at a network gateway layer.
-6. Connect verified Daraja M-Pesa callbacks to package activation.
-
-A hotspot broadcast alone is not a paid-access control system. Payment activation must not be treated as proof that Windows has actually restricted or enabled a customer's traffic.
+A working hotspot is not yet a paid hotspot. The current source controls
+Windows tethering but does not yet block unpaid clients or grant paid access.
+That requires a separate access-control/gateway layer. M-Pesa activation must
+wait for server-side Daraja callback verification.
