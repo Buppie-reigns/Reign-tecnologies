@@ -89,4 +89,66 @@ function openModal(){document.getElementById("modal").classList.add("show")}func
 function addPackage(){const n=document.getElementById("pname").value.trim(),t=document.getElementById("ptype").value,price=document.getElementById("pprice").value,a=document.getElementById("pallow").value.trim(),v=document.getElementById("pvalid").value.trim();if(!n||!price||Number(price)<=0||!a||!v){showToast("Please complete all package fields.");return}const el=document.createElement("div");el.className="card package";el.innerHTML='<span class="tag">'+t.toUpperCase()+' PACKAGE</span><h3></h3><div class="price"></div><div class="muted"></div><div class="rowline"><span>'+(t==="Data"?"Validity":"Duration")+'</span><strong></strong></div><div class="rowline"><span>Devices</span><strong>1 device</strong></div><div class="rowline"><span>Status</span><strong class="status">Draft</strong></div>';el.querySelector("h3").textContent=n;el.querySelector(".price").textContent="KES "+Number(price).toLocaleString("en-KE");el.querySelector(".muted").textContent=a;el.querySelector(".rowline strong").textContent=v;document.getElementById("packageGrid").prepend(el);closeModal();["pname","pprice","pallow","pvalid"].forEach(id=>document.getElementById(id).value="");showToast("Demo package added to the page.")}
 let toastTimer;function showToast(msg){const t=document.getElementById("toast");t.textContent=msg;t.style.display="block";clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display="none",2600)}
 </script>
+
+<script>
+// WiFiResell front-end functionality: browser-local demo storage only.
+const STORE_KEY="wifiresell_packages_v1";
+let managedPackages=[];
+let editingPackage=-1;
+function readPackages(){
+ try{const saved=JSON.parse(localStorage.getItem(STORE_KEY)||"null");if(Array.isArray(saved))return saved;}catch(e){}
+ return [...document.querySelectorAll("#packageGrid .package")].map(c=>({name:c.querySelector("h3")?.textContent||"Package",type:c.querySelector(".tag")?.textContent.includes("TIME")?"Time":"Data",price:Number((c.querySelector(".price")?.textContent||"").replace(/[^0-9.]/g,""))||0,allowance:c.querySelector(".muted")?.textContent||"",validity:c.querySelector(".rowline strong")?.textContent||"",status:"Active"}));
+}
+function savePackages(){try{localStorage.setItem(STORE_KEY,JSON.stringify(managedPackages));}catch(e){showToast("Could not save in this browser.");}}
+function renderManagedPackages(){
+ const grid=document.getElementById("packageGrid");if(!grid)return;grid.replaceChildren();
+ managedPackages.forEach((p,i)=>{
+  const card=document.createElement("div");card.className="card package";
+  const tag=document.createElement("span");tag.className="tag";tag.textContent=p.type.toUpperCase()+" PACKAGE";
+  const title=document.createElement("h3");title.textContent=p.name;
+  const price=document.createElement("div");price.className="price";price.textContent="KES "+Number(p.price).toLocaleString("en-KE");
+  const detail=document.createElement("div");detail.className="muted";detail.textContent=p.allowance;
+  card.append(tag,title,price,detail);
+  [[p.type==="Data"?"Validity":"Duration",p.validity],["Devices","1 device"],["Status",p.status||"Active"]].forEach(([k,v])=>{const line=document.createElement("div");line.className="rowline";const l=document.createElement("span");l.textContent=k;const r=document.createElement("strong");r.textContent=v;if(k==="Status")r.className="status";line.append(l,r);card.append(line)});
+  const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;margin-top:14px";
+  const edit=document.createElement("button");edit.className="btn secondary";edit.textContent="Edit";edit.onclick=()=>editPackage(i);
+  const remove=document.createElement("button");remove.className="btn secondary";remove.textContent="Delete";remove.onclick=()=>deletePackage(i);
+  actions.append(edit,remove);card.append(actions);grid.append(card);
+ });
+}
+function openModal(index){
+ editingPackage=Number.isInteger(index)?index:-1;
+ const p=editingPackage>=0?managedPackages[editingPackage]:null;
+ document.querySelector("#modal h2").textContent=p?"Edit internet package":"Create internet package";
+ document.getElementById("pname").value=p?.name||"";
+ document.getElementById("ptype").value=p?.type||"Data";
+ document.getElementById("pprice").value=p?.price??"";
+ document.getElementById("pallow").value=p?.allowance||"";
+ document.getElementById("pvalid").value=p?.validity||"";
+ document.getElementById("modal").classList.add("show");
+}
+function editPackage(i){openModal(i)}
+function deletePackage(i){if(!confirm("Delete "+managedPackages[i].name+"?"))return;managedPackages.splice(i,1);savePackages();renderManagedPackages();showToast("Package deleted.");}
+function addPackage(){
+ const name=document.getElementById("pname").value.trim(),type=document.getElementById("ptype").value,price=Number(document.getElementById("pprice").value),allowance=document.getElementById("pallow").value.trim(),validity=document.getElementById("pvalid").value.trim();
+ if(!name||!Number.isFinite(price)||price<=0||!allowance||!validity){showToast("Please complete all package fields.");return;}
+ const item={name,type,price,allowance,validity,status:"Active"};
+ if(editingPackage>=0){managedPackages[editingPackage]=item;showToast("Package updated and saved in this browser.");}
+ else{managedPackages.unshift(item);showToast("Package created and saved in this browser.");}
+ savePackages();renderManagedPackages();closeModal();
+}
+function saveLocalSettings(){
+ const ssid=document.getElementById("ssid");if(ssid){try{localStorage.setItem("wifiresell_ssid",ssid.value);}catch(e){}syncSsid();}
+ showToast("Settings saved in this browser.");
+}
+(function initWiFiResell(){
+ managedPackages=readPackages();
+ try{const ssid=localStorage.getItem("wifiresell_ssid");if(ssid&&document.getElementById("ssid"))document.getElementById("ssid").value=ssid;}catch(e){}
+ syncSsid();renderManagedPackages();
+ const saveBtn=[...document.querySelectorAll("#settings button")].find(b=>b.textContent.includes("Save changes"));if(saveBtn)saveBtn.onclick=saveLocalSettings;
+ const modal=document.getElementById("modal");modal.addEventListener("click",e=>{if(e.target===modal)closeModal()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+})();
+</script>
+
 </body></html>
