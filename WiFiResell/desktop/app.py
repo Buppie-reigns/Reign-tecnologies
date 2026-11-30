@@ -1,13 +1,32 @@
-"""WiFiResell Windows desktop starter — real Windows hotspot controls."""
+"""WiFiResell Windows desktop app — portable Hosted Network + ICS edition."""
 from __future__ import annotations
 
+import ctypes
 import sys
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
-from hotspot_engine import WindowsHotspotEngine, run_async
+from hotspot_engine import WindowsHotspotEngine
+
+
+def relaunch_as_admin():
+    if sys.platform != "win32":
+        return False
+    try:
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            return False
+        params = " ".join(f'"{arg}"' for arg in sys.argv)
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", sys.executable, params, None, 1
+        )
+        if result > 32:
+            raise SystemExit(0)
+        return True
+    except SystemExit:
+        raise
+    except Exception:
+        return False
 
 
 class MainWindow(QMainWindow):
@@ -31,7 +50,6 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(root)
         layout.setContentsMargins(30, 28, 30, 28)
         layout.setSpacing(18)
-
         title = QLabel("WiFiResell")
         title.setObjectName("brand")
         subtitle = QLabel("Internet hotspot management · Reigns Technology")
@@ -44,7 +62,6 @@ class MainWindow(QMainWindow):
         form = QFormLayout(panel)
         form.setContentsMargins(24, 24, 24, 24)
         form.setSpacing(14)
-
         self.ssid = QLineEdit("Reigns-WiFi")
         self.ssid.setMaxLength(32)
         self.password = QLineEdit()
@@ -73,22 +90,21 @@ class MainWindow(QMainWindow):
         status_panel.setObjectName("panel")
         status_layout = QVBoxLayout(status_panel)
         status_layout.setContentsMargins(24, 20, 24, 20)
-        status_label = QLabel("HOTSPOT STATUS")
-        status_label.setObjectName("muted")
+        label = QLabel("HOTSPOT STATUS")
+        label.setObjectName("muted")
         self.status_text = QLabel("Not checked yet")
         self.status_text.setStyleSheet("font-size:18px;font-weight:700;")
         self.clients_text = QLabel("Connected devices: —")
         self.clients_text.setObjectName("muted")
-        status_layout.addWidget(status_label)
+        status_layout.addWidget(label)
         status_layout.addWidget(self.status_text)
         status_layout.addWidget(self.clients_text)
         layout.addWidget(status_panel)
 
         note = QLabel(
-            "This is the Windows networking control prototype. It manages the "
-            "Windows tethering API directly; it does not use MyPublicWiFi. "
-            "Paid customer authentication, per-device blocking and M-Pesa "
-            "verification are the next development stages."
+            "This build uses Windows WLAN Hosted Network and Internet Connection "
+            "Sharing when supported by your Wi-Fi driver. Start MyPublicWiFi only "
+            "after stopping it here, and stop it before switching back."
         )
         note.setWordWrap(True)
         note.setObjectName("muted")
@@ -104,23 +120,23 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "WiFiResell", result.message)
 
     def start_hotspot(self):
-        self.status_text.setText("Starting hotspot…")
+        self.status_text.setText("Starting hotspot and configuring internet sharing…")
         QApplication.processEvents()
-        result = run_async(self.engine.start(self.ssid.text(), self.password.text()))
-        self.show_result(result)
+        self.show_result(self.engine.start(self.ssid.text(), self.password.text()))
 
     def stop_hotspot(self):
         self.status_text.setText("Stopping hotspot…")
         QApplication.processEvents()
-        result = run_async(self.engine.stop())
-        self.show_result(result)
+        self.show_result(self.engine.stop())
 
     def refresh_status(self):
-        result = run_async(self.engine.status())
-        self.show_result(result)
+        self.show_result(self.engine.status())
 
 
 def main():
+    if sys.platform == "win32" and not ctypes.windll.shell32.IsUserAnAdmin():
+        relaunch_as_admin()
+        return
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
