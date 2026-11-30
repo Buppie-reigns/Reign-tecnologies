@@ -105,9 +105,9 @@ class WindowsHotspotEngine:
         rows = self._powershell_json(
             "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue "
             "| Sort-Object RouteMetric,InterfaceMetric | Select-Object -First 1; "
-            "if($r){Get-NetAdapter -InterfaceIndex $r.InterfaceIndex "
-            "| Select-Object Name,InterfaceDescription,Status,ifIndex} "
-            "| ConvertTo-Json -Compress"
+            "$a=if($r){Get-NetAdapter -InterfaceIndex $r.InterfaceIndex "
+            "| Select-Object Name,InterfaceDescription,Status,ifIndex}; "
+            "$a | ConvertTo-Json -Compress"
         )
         if not rows:
             raise RuntimeError("No active default internet route was found. Connect to your source Wi-Fi first.")
@@ -139,21 +139,16 @@ class WindowsHotspotEngine:
             if private is None:
                 raise RuntimeError(f"Could not locate the hotspot adapter '{private_name}' for internet sharing.")
 
-            # Clear previous ICS configuration only on these two selected
-            # connections; do not alter sharing on unrelated adapters.
+            # ICS supports one active public/private pair. Clear any previous
+            # pair (for example one left behind by the previous hotspot app)
+            # before assigning the WiFiResell source and virtual adapter.
+            for connection in connections:
+                cfg = manager.INetSharingConfigurationForINetConnection(connection)
+                if cfg.SharingEnabled:
+                    cfg.DisableSharing()
+
             public_cfg = manager.INetSharingConfigurationForINetConnection(public)
             private_cfg = manager.INetSharingConfigurationForINetConnection(private)
-            try:
-                if public_cfg.SharingEnabled:
-                    public_cfg.DisableSharing()
-            except Exception:
-                pass
-            try:
-                if private_cfg.SharingEnabled:
-                    private_cfg.DisableSharing()
-            except Exception:
-                pass
-
             public_cfg.EnableSharing(0)   # 0 = public / internet source
             private_cfg.EnableSharing(1)  # 1 = private / hotspot network
         finally:
@@ -204,7 +199,7 @@ class WindowsHotspotEngine:
                 return HotspotResult(False, configured.stdout.strip() or configured.stderr.strip() or "Windows rejected hotspot configuration.")
 
             started = _run(["netsh.exe", "wlan", "start", "hostednetwork"])
-            if started.returncode != 0 or "successfully" not in started.stdout.lower():
+            if started.returncode != 0:
                 return HotspotResult(False, started.stdout.strip() or started.stderr.strip() or "Windows could not start the hotspot.")
 
             adapter = None
@@ -237,7 +232,7 @@ class WindowsHotspotEngine:
             self._check_windows_admin()
             adapter = self._find_hosted_adapter()
             if adapter:
-                self._disable_ics(str(adapter["Name"]))
+                self._disable_ics()
             stopped = _run(["netsh.exe", "wlan", "stop", "hostednetwork"])
             if stopped.returncode != 0 and "not started" not in stopped.stdout.lower():
                 return HotspotResult(False, stopped.stdout.strip() or stopped.stderr.strip() or "Windows could not stop the hotspot.")
