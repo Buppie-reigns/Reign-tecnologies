@@ -9,5 +9,26 @@
 <div class="field"><label for="phone">M-Pesa phone number</label><input id="phone" inputmode="tel" placeholder="07XX XXX XXX" autocomplete="tel"></div>
 <button class="btn" id="pay">Continue to M-Pesa · KES 40</button><div class="notice" id="notice">Demo preview only. No payment has been initiated and no internet access has been granted.</div><p class="fine">By continuing, you agree to the hotspot operator's usage terms. Your access starts only after payment is securely confirmed.</p></div><div class="footer">Powered by WiFiResell · Customer portal preview</div></main>
 <script>
-let chosen=document.querySelector(".package.selected");const button=document.getElementById("pay");function update(){button.textContent="Continue to M-Pesa · KES "+chosen.dataset.price}document.querySelectorAll(".package").forEach(p=>p.addEventListener("click",()=>{document.querySelectorAll(".package").forEach(x=>x.classList.remove("selected"));p.classList.add("selected");chosen=p;update()}));button.addEventListener("click",()=>{const phone=document.getElementById("phone").value.trim();if(!/^(?:\\+?254|0)7\\d{8}$/.test(phone)){document.getElementById("notice").style.display="block";document.getElementById("notice").textContent="Enter a valid Kenyan mobile number to continue. This is only a demo; no payment will be sent.";return}document.getElementById("notice").style.display="block";document.getElementById("notice").textContent="Demo preview only. No payment has been initiated and no internet access has been granted."});update();
+let chosen=document.querySelector(".package.selected");
+const button=document.getElementById("pay"),notice=document.getElementById("notice");
+function update(){button.textContent="Continue to M-Pesa · KES "+chosen.dataset.price}
+document.querySelectorAll(".package").forEach(p=>p.addEventListener("click",()=>{
+ document.querySelectorAll(".package").forEach(x=>x.classList.remove("selected"));
+ p.classList.add("selected");chosen=p;notice.style.display="none";update();
+}));
+function normalizeKenyanPhone(value){
+ const digits=value.replace(/[\\s()-]/g,"");
+ if(/^07\\d{8}$/.test(digits)||/^01\\d{8}$/.test(digits))return "254"+digits.slice(1);
+ if(/^254[17]\\d{8}$/.test(digits))return digits;
+ if(/^\\+254[17]\\d{8}$/.test(digits))return digits.slice(1);
+ return null;
+}
+button.addEventListener("click",()=>{
+ const phone=normalizeKenyanPhone(document.getElementById("phone").value);
+ if(!phone){notice.style.display="block";notice.textContent="Enter a valid Kenyan mobile number, for example 0712345678 or 254712345678.";return;}
+ notice.style.display="block";
+ notice.textContent="Your selection: "+chosen.dataset.name+" · KES "+chosen.dataset.price+". Front-end test only: no STK push has been sent, no payment has been received and no internet access has been activated.";
+});
+document.getElementById("phone").addEventListener("input",()=>{notice.style.display="none"});
+update();
 </script></body></html>
