@@ -71,12 +71,9 @@ class WindowsHotspotEngine:
             config.ssid = ssid
             config.passphrase = password
 
-            configured = await manager.configure_access_point_async(config)
-            # The API operation returns a status result; fail clearly if Windows
-            # refuses the configuration rather than claiming the hotspot started.
-            config_status = str(getattr(configured, "status", configured))
-            if "success" not in config_status.lower():
-                return HotspotResult(False, f"Windows rejected hotspot settings: {config_status}")
+            # ConfigureAccessPointAsync is an async action (not an operation
+            # result); awaiting it confirms the configuration call completed.
+            await manager.configure_access_point_async(config)
 
             result = await manager.start_tethering_async()
             status = str(result.status)
